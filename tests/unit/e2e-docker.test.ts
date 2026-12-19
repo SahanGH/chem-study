@@ -78,15 +78,18 @@ describe('scripts/e2e-docker.mjs run as a command', () => {
   });
 
   // Through a link the entry-point check once came out false, and the script
-  // ran nothing and exited 0: a pass with no test run. An empty PATH makes
-  // "docker" unfindable, so no container is started here.
+  // ran nothing and exited 0: a pass with no test run. The search path and
+  // the working folder hold no "docker", so no container is started here.
+  // (An empty PATH is not enough: Linux then searches the working folder,
+  // and this repository has a folder named docker.)
   it('fails with a message when docker cannot be found, even when reached through a link', () => {
     linkParent = mkdtempSync(join(tmpdir(), 'e2e-docker-'));
     const linkedScripts = join(linkParent, 'scripts');
     symlinkSync(resolve(ROOT, 'scripts'), linkedScripts, 'junction');
 
     const result = spawnSync(process.execPath, [join(linkedScripts, 'e2e-docker.mjs')], {
-      env: { PATH: '', Path: '' },
+      cwd: linkParent,
+      env: { PATH: linkParent, Path: linkParent },
       encoding: 'utf8',
     });
 
