@@ -37,7 +37,8 @@ describe('docker/e2e.Dockerfile', () => {
     };
     const installed = lock.packages['node_modules/@playwright/test']?.version;
     const dockerfile = readText('docker/e2e.Dockerfile');
-    const from = /^FROM mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-\S+$/m.exec(dockerfile);
+    // \r?: a Windows checkout may give the file CRLF line endings.
+    const from = /^FROM mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-\S+\r?$/m.exec(dockerfile);
 
     expect(installed).toBeDefined();
     expect(from, 'no Playwright FROM line found').not.toBeNull();
