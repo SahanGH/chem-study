@@ -9,8 +9,13 @@ on GitHub and uploads `dist/` over SSH. Nothing is deployed by hand.
 2. Before pushing: `npm test` and `npm run test:e2e`.
 3. Open a pull request into `main`. The **Build and test** check must pass.
 4. Merge. The push to `main` reruns the check, then **Deploy to SiteGround**
-   builds, uploads with `rsync --delete`, verifies three files by checksum
-   over SSH and flushes the cache.
+   uploads the files the check built with `rsync --delete`, verifies three
+   files by checksum over SSH and flushes the cache.
+
+The check builds the site once (**Build and unit tests**), then runs the
+browser tests on six runners side by side (**Browser tests (1/6)** to
+**(6/6)**). **Build and test** passes only when the build and all six
+passed. When one fails, open that shard's job to see the test.
 
 `main` is protected by the **Protect main** ruleset: pull request required,
 check required, no force-push or deletion, no bypass.
