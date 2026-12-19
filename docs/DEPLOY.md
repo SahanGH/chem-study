@@ -8,7 +8,8 @@ on GitHub and uploads `dist/` over SSH. Nothing is deployed by hand.
 1. Work on `topic/<name>`. Preview with `npm run dev`.
 2. Before pushing: `npm test` and `npm run test:e2e`.
    If a width test fails on GitHub but passes here, run
-   `npm run test:e2e:docker` (pass a test file after `--` to run only it).
+   `npm run test:e2e:docker` (pass a test file after `--` to run only it,
+   written with forward slashes).
    It runs the same tests in a Linux container, which draws text as GitHub's
    runner does. Docker must be running. The first run builds the image and is
    slow; later runs reuse it. Failure files land in `test-results/`.

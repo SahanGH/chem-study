@@ -6,7 +6,8 @@ FROM mcr.microsoft.com/playwright:v1.65.0-noble
 
 WORKDIR /app
 
-# Dependencies first: this layer is reused until the lockfile changes.
+# Dependencies first: this layer is reused until package.json or
+# package-lock.json changes.
 COPY package.json package-lock.json ./
 RUN npm ci
 

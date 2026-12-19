@@ -1,21 +1,29 @@
 // Runs the Playwright suite inside a Linux container.
 // Usage: npm run test:e2e:docker -- [playwright arguments]
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const IMAGE_NAME = 'chem-study-e2e';
 export const DOCKERFILE = 'docker/e2e.Dockerfile';
 export const CONTAINER_RESULTS = '/app/test-results';
 
-export function buildImageArgs() {
-  return ['build', '-f', DOCKERFILE, '-t', IMAGE_NAME, '.'];
+// One image name per working folder. With a shared name, a second folder's
+// build could re-tag the image between this folder's build and its run, and
+// this folder would then test the other folder's source.
+export function imageNameFor(root) {
+  const folderId = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 12);
+  return `chem-study-e2e-${folderId}`;
+}
+
+export function buildImageArgs(imageName) {
+  return ['build', '-f', DOCKERFILE, '-t', imageName, '.'];
 }
 
 // --ipc=host: Chromium can exhaust the container's small shared memory.
 // No ports are published: the preview server stays inside the container.
-export function buildRunArgs(hostResultsDir, extraArgs = []) {
+export function buildRunArgs(imageName, hostResultsDir, extraArgs = []) {
   return [
     'run',
     '--rm',
@@ -23,7 +31,7 @@ export function buildRunArgs(hostResultsDir, extraArgs = []) {
     '--ipc=host',
     '--mount',
     `type=bind,src=${hostResultsDir},dst=${CONTAINER_RESULTS}`,
-    IMAGE_NAME,
+    imageName,
     'npx',
     'playwright',
     'test',
@@ -54,14 +62,16 @@ function main() {
   const hostResults = resolve(root, 'test-results');
   mkdirSync(hostResults, { recursive: true });
 
-  const buildStatus = runDocker(buildImageArgs(), root);
+  const imageName = imageNameFor(root);
+
+  const buildStatus = runDocker(buildImageArgs(imageName), root);
   if (buildStatus !== 0) {
     console.error(
       'The image did not build. If the message above says the daemon is not running, start Docker Desktop and run this again.',
     );
     return buildStatus;
   }
-  return runDocker(buildRunArgs(hostResults, process.argv.slice(2)), root);
+  return runDocker(buildRunArgs(imageName, hostResults, process.argv.slice(2)), root);
 }
 
 // Real paths on both sides: Node resolves links in import.meta.url but not in
