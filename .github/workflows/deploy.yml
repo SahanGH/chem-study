@@ -76,13 +76,16 @@ jobs:
           name: site
           path: dist.tar
           if-no-files-found: error
-          retention-days: 3
+          # A full re-run builds again and replaces the earlier attempt's file.
+          overwrite: true
+          # Re-running a failed deploy job needs this file: see docs/DEPLOY.md.
+          retention-days: 14
 
   # The browser tests are the slow part (over 30 minutes on one runner),
   # so they are split across runners. To change the number of shards,
-  # change the matrix list and the total in the last step together.
+  # change the matrix list: the total is taken from its length.
   browser:
-    name: Browser tests (${{ matrix.shard }}/6)
+    name: Browser tests (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -121,7 +124,7 @@ jobs:
       - name: Browser tests
         env:
           E2E_PREBUILT_SITE: '1'
-        run: npx playwright test --shard=${{ matrix.shard }}/6
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # The ruleset on main requires a check with exactly this name, so this
   # job reports one result for the build and every shard.

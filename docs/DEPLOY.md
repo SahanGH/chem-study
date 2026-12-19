@@ -124,3 +124,7 @@ has been switched back on.
   over a connection you trust and update `SG_KNOWN_HOSTS`. Do not disable
   the check.
 - **Verify step fails** — the upload was interrupted. Re-run the job.
+- **Re-running a deploy** — the deploy job uploads the build saved by the
+  same run, which GitHub keeps for 14 days. Within that time, re-run the
+  failed job. After it, the download fails with "artifact not found" and
+  nothing is uploaded: choose **Re-run all jobs**, which builds again.
