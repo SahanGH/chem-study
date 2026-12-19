@@ -1,7 +1,7 @@
 // Runs the Playwright suite inside a Linux container.
 // Usage: npm run test:e2e:docker -- [playwright arguments]
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,6 +64,10 @@ function main() {
   return runDocker(buildRunArgs(hostResults, process.argv.slice(2)), root);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Real paths on both sides: Node resolves links in import.meta.url but not in
+// argv[1], so a plain comparison fails when the script is reached through a
+// symlink or junction, and the command would then run no test and succeed.
+const entryPoint = process.argv[1];
+if (entryPoint && realpathSync(entryPoint) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exit(main());
 }
