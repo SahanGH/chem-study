@@ -1,0 +1,14 @@
+# The host's node_modules holds Windows binaries; it must never reach the image.
+node_modules
+dist
+.astro
+test-results
+playwright-report
+.git
+.claude
+CLAUDE.md
+.env
+.env.*
+*.pem
+id_rsa*
+*.log

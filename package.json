@@ -11,7 +11,8 @@
     "build": "astro build && pagefind --site dist --exclude-selectors \".katex-html\" --exclude-selectors \"annotation\" && node scripts/check-dist.mjs",
     "preview": "astro preview",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:docker": "node scripts/e2e-docker.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.8",
