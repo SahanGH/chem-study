@@ -2,6 +2,7 @@ name: Test and deploy
 
 # Every pull request into main is built and tested. Every push to main is
 # built and tested again and, if that passes, deployed to chem-study.com.
+# The site is built once per run; the browser tests run in parallel shards.
 # Setup, secrets and recovery steps: docs/DEPLOY.md.
 
 on:
@@ -18,12 +19,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    name: Build and test
+  # The site is built once. Every browser-test shard and the deploy use
+  # these same files, so what is deployed is exactly what was tested.
+  build:
+    name: Build and unit tests
     runs-on: ubuntu-24.04
-    # The browser tests grow with every interactive diagram. With Unit 8's
-    # three explorers the job passed 20 minutes, so the limit is 45.
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,13 +62,89 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # Includes the search index and check-dist.
+      - name: Build the site
+        run: npm run build
+
+      # One tar file, so dotfiles (.htaccess, .chemstudy-site) are kept:
+      # the artifact upload leaves hidden files out by default.
+      - name: Pack the built site
+        run: tar -cf dist.tar dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist.tar
+          if-no-files-found: error
+          # A full re-run builds again and replaces the earlier attempt's file.
+          overwrite: true
+          # Re-running a failed deploy job needs this file: see docs/DEPLOY.md.
+          retention-days: 14
+
+  # The browser tests are the slow part (over 30 minutes on one runner),
+  # so they are split across runners. To change the number of shards,
+  # change the matrix list: the total is taken from its length.
+  browser:
+    name: Browser tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Let every shard finish, so one push shows every failure.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Install the test browser
         run: npx playwright install --with-deps chromium
 
-      # Builds the site (including search index and check-dist), then runs
-      # the browser tests against the built pages.
-      - name: Build and browser tests
-        run: npm run test:e2e
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+
+      - name: Unpack the built site
+        run: |
+          tar -xf dist.tar
+          test -s dist/index.html || { echo "::error::The site artifact has no dist/index.html."; exit 1; }
+
+      # E2E_PREBUILT_SITE makes Playwright serve dist/ as it is instead of
+      # building again (see playwright.config.ts).
+      - name: Browser tests
+        env:
+          E2E_PREBUILT_SITE: '1'
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # The ruleset on main requires a check with exactly this name, so this
+  # job reports one result for the build and every shard.
+  test:
+    name: Build and test
+    needs: [build, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the build and every shard to pass
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          echo "build: $BUILD_RESULT, browser tests: $BROWSER_RESULT"
+          if [ "$BUILD_RESULT" != "success" ] || [ "$BROWSER_RESULT" != "success" ]; then
+            echo "::error::The build or a browser-test shard did not pass. Open the failed job above."
+            exit 1
+          fi
 
   deploy:
     name: Deploy to SiteGround
@@ -88,15 +165,6 @@ jobs:
       SG_PATH: ${{ secrets.SG_PATH }}
       SG_SITE_ID: ${{ vars.SG_SITE_ID }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-
       - name: Check the deploy settings
         env:
           SG_SSH_KEY: ${{ secrets.SG_SSH_KEY }}
@@ -122,10 +190,13 @@ jobs:
             exit 1
           fi
 
-      - name: Build the site
-        run: |
-          npm ci
-          npm run build
+      # The files the tests just passed on, not a second build.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+
+      - name: Unpack the built site
+        run: tar -xf dist.tar
 
       - name: Set up SSH
         env:
